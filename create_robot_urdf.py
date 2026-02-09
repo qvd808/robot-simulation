@@ -137,8 +137,10 @@ def create_urdf():
     <collision>
       <origin rpy="0 1.57079632679 0" xyz="0 0 0"/>
       <geometry>
-        <cylinder length="{wheel_width}" radius="{wheel_radius}"/>
+        <cylinder radius="{wheel_radius}" length="{wheel_width}"/>
       </geometry>
+      <friction lateral_friction="1.0"/>
+      <!-- <friction lateral_friction="0.0"/> -->
     </collision>
     <inertial>
       <mass value="{wheel_mass}"/>

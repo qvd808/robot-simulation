@@ -92,7 +92,10 @@ def main():
         if "joint" in joint_name:
             wheel_joints.append(i)
             p.setJointMotorControl2(robot_id, i, p.VELOCITY_CONTROL, force=0)
-            p.changeDynamics(robot_id, i, lateralFriction=0.8)
+            # Normal friction:
+            # p.changeDynamics(robot_id, i, lateralFriction=1.0)
+            # Optimized friction (uncomment to test straight-line motion):
+            p.changeDynamics(robot_id, i, lateralFriction=1.0, anisotropicFriction=[0, 1, 1])
     
     print(f"Found {len(wheel_joints)} wheel joints")
     print("\n" + "="*60)
@@ -152,7 +155,7 @@ def main():
                 p.resetDebugVisualizerCamera(cameraDistance=1.5, cameraYaw=45, cameraPitch=-30, cameraTargetPosition=pos)
             
             # Trajectory Tracking
-            if len(trajectory_x) == 0 or np.linalg.norm(np.array(pos[:2]) - np.array([trajectory_x[-1], trajectory_y[-1]])) > 0.05:
+            if len(trajectory_x) == 0 or np.linalg.norm(np.array(pos[:2]) - np.array([trajectory_x[-1], trajectory_y[-1]])) > 0.01:
                 trajectory_x.append(pos[0])
                 trajectory_y.append(pos[1])
                 # Draw line in GUI

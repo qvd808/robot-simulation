@@ -37,8 +37,10 @@
     <collision>
       <origin rpy="0 1.57079632679 0" xyz="0 0 0"/>
       <geometry>
-        <cylinder length="0.02" radius="0.05"/>
+        <cylinder radius="0.05" length="0.02"/>
       </geometry>
+      <friction lateral_friction="1.0"/>
+      <!-- <friction lateral_friction="0.0"/> -->
     </collision>
     <inertial>
       <mass value="0.5"/>
@@ -66,8 +68,10 @@
     <collision>
       <origin rpy="0 1.57079632679 0" xyz="0 0 0"/>
       <geometry>
-        <cylinder length="0.02" radius="0.05"/>
+        <cylinder radius="0.05" length="0.02"/>
       </geometry>
+      <friction lateral_friction="1.0"/>
+      <!-- <friction lateral_friction="0.0"/> -->
     </collision>
     <inertial>
       <mass value="0.5"/>
@@ -95,8 +99,10 @@
     <collision>
       <origin rpy="0 1.57079632679 0" xyz="0 0 0"/>
       <geometry>
-        <cylinder length="0.02" radius="0.05"/>
+        <cylinder radius="0.05" length="0.02"/>
       </geometry>
+      <friction lateral_friction="1.0"/>
+      <!-- <friction lateral_friction="0.0"/> -->
     </collision>
     <inertial>
       <mass value="0.5"/>
@@ -124,8 +130,10 @@
     <collision>
       <origin rpy="0 1.57079632679 0" xyz="0 0 0"/>
       <geometry>
-        <cylinder length="0.02" radius="0.05"/>
+        <cylinder radius="0.05" length="0.02"/>
       </geometry>
+      <friction lateral_friction="1.0"/>
+      <!-- <friction lateral_friction="0.0"/> -->
     </collision>
     <inertial>
       <mass value="0.5"/>
