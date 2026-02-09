@@ -65,9 +65,28 @@ class IMUData(ctypes.Structure):
         ("timestamp", ctypes.c_uint32),
     ]
 
+class RotationMatrix(ctypes.Structure):
+    _fields_ = [
+        ("matrix", (ctypes.c_float * 3) * 3),
+    ]
+
+class XLData(ctypes.Structure):
+    _fields_ = [
+        ("world_xl", Vector3),
+        ("linear_xl", Vector3),
+    ]
+
+class Kinematics(ctypes.Structure):
+    _fields_ = [
+        ("v_world", Vector3),
+        ("xl_prev", Vector3),
+        ("flag", ctypes.c_int),
+    ]
+
 # --- Function Prototypes ---
 
 if lib:
+    # Mahony Filter Functions
     lib.mahony_init.argtypes = [ctypes.POINTER(MahonyFilter), ctypes.c_float, ctypes.c_float, ctypes.c_float]
     lib.mahony_init.restype = ctypes.c_int8
 
@@ -79,6 +98,19 @@ if lib:
     ]
     lib.mahony_update_imu.restype = ctypes.c_int8
 
+    # Kinematics Functions
+    lib.quat_to_rotation.argtypes = [ctypes.POINTER(MahonyFilter), ctypes.POINTER(RotationMatrix)]
+    lib.quat_to_rotation.restype = None
+
+    lib.body_to_world_xl.argtypes = [ctypes.POINTER(IMUData), ctypes.POINTER(XLData), ctypes.POINTER(RotationMatrix)]
+    lib.body_to_world_xl.restype = None
+
+    lib.world_to_linear_xl.argtypes = [ctypes.POINTER(Attitude), ctypes.POINTER(XLData)]
+    lib.world_to_linear_xl.restype = None
+
+    lib.kin_update.argtypes = [ctypes.POINTER(Kinematics), Vector3, ctypes.c_float]
+    lib.kin_update.restype = None
+
 def init_filter(sample_freq=208.0, kp=2.0, ki=0.3):
     filter_inst = MahonyFilter()
     if lib:
@@ -86,7 +118,7 @@ def init_filter(sample_freq=208.0, kp=2.0, ki=0.3):
         if res != 0:
             raise RuntimeError("Failed to initialize Mahony filter")
     else:
-        # Mock initialization for testing without compiled lib
+        # Mock initialization
         filter_inst.q.q0 = 1.0
         filter_inst.sample_period = 1.0 / sample_freq
         filter_inst.kp = kp
@@ -107,17 +139,42 @@ def update_filter(filter_inst, gx, gy, gz, ax, ay, az):
             raise RuntimeError("Failed to update Mahony filter")
     return attitude
 
+def compute_velocity(filter_inst, kin_inst, imu_data, attitude, dt):
+    """Note: imu_data and attitude should be the FFI structs"""
+    if not lib:
+        return
+    
+    rot_matrix = RotationMatrix()
+    xl_data = XLData()
+    
+    lib.quat_to_rotation(ctypes.byref(filter_inst), ctypes.byref(rot_matrix))
+    lib.body_to_world_xl(ctypes.byref(imu_data), ctypes.byref(xl_data), ctypes.byref(rot_matrix))
+    lib.world_to_linear_xl(ctypes.byref(attitude), ctypes.byref(xl_data))
+    lib.kin_update(ctypes.byref(kin_inst), xl_data.linear_xl, dt)
+
 if __name__ == "__main__":
     # Small test sequence
-    print("Testing Mahony FFI Wrapper...")
+    print("Testing Mahony FFI Wrapper with Kinematics...")
     f = init_filter()
-    print(f"Initial state: q0={f.q.q0:.4f}, kp={f.kp:.2f}, ki={f.ki:.2f}")
+    k = Kinematics()
     
     # Simulate a steady state (gravity on Z-axis)
-    att = update_filter(f, 0, 0, 0, 0, 0, 9.81)
+    # 9.80665 is the value used in C code
+    gx, gy, gz = 0.0, 0.0, 0.0
+    ax, ay, az = 0.0, 0.0, 9.80665
+    
+    att = update_filter(f, gx, gy, gz, ax, ay, az)
+    
+    # Prepare IMUData for velocity calculation
+    imu = IMUData()
+    imu.accel = Vector3(ax, ay, az)
+    imu.gyro = Vector3(gx, gy, gz)
+    
+    compute_velocity(f, k, imu, att, 0.01)
     
     print(f"Updated Attitude (Euler Degrees):")
     print(f"  Roll:  {att.euler_deg.roll:.2f}")
     print(f"  Pitch: {att.euler_deg.pitch:.2f}")
     print(f"  Yaw:   {att.euler_deg.yaw:.2f}")
-    print(f"  Quat:  (q0={att.quaternion.q0:.4f}, q1={att.quaternion.q1:.4f}, q2={att.quaternion.q2:.4f}, q3={att.quaternion.q3:.4f})")
+    print(f"Estimated Velocity:")
+    print(f"  Vx: {k.v_world.x:.4f}, Vy: {k.v_world.y:.4f}, Vz: {k.v_world.z:.4f}")
