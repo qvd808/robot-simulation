@@ -14,7 +14,7 @@ import os
 class LSM6DSL_Simulator:
     """Simulates LSM6DSL IMU sensor with realistic specifications and ODR decoupling"""
     
-    def __init__(self, dt, odr):
+    def __init__(self, dt, odr, use_bias=False, use_misalignment=False):
         self.dt = dt
         self.odr = odr
         self.sample_period = 1.0 / odr
@@ -24,24 +24,21 @@ class LSM6DSL_Simulator:
         self.accel_filtered = np.array([0.0, 0.0, 0.0])
         self.alpha = 0.1  # Low-pass filter coefficient
         
-        # --- Realistic Sensor Errors ---
-        # 1. Accelerometer Bias (m/s²) - Typical ±0.05 m/s² for LSM6DSL
-        self.accel_bias = np.array([0.04, -0.02, 0.01]) 
+        # --- Configurable Sensor Errors ---
+        # 1. Accelerometer Bias (m/s²)
+        self.accel_bias = np.array([0.04, -0.02, 0.01]) if use_bias else np.zeros(3)
         
-        # 2. Gyroscope Bias (rad/s) - Typical ±0.005 rad/s
-        self.gyro_bias = np.array([0.002, -0.001, 0.0])
+        # 2. Gyroscope Bias (rad/s)
+        self.gyro_bias = np.array([0.002, -0.001, 0.0]) if use_bias else np.zeros(3)
         
-        # 3. Mounting Misalignment (Rotation Matrix)
-        # ---------------------------------------------------------
-        # VERSION 1: Realistic Misalignment (Uncomment to enable)
-        # tilt_x = np.radians(0.5); tilt_y = np.radians(-0.3)
-        # rx = np.array([[1, 0, 0], [0, math.cos(tilt_x), -math.sin(tilt_x)], [0, math.sin(tilt_x), math.cos(tilt_x)]])
-        # ry = np.array([[math.cos(tilt_y), 0, math.sin(tilt_y)], [0, 1, 0], [-math.sin(tilt_y), 0, math.cos(tilt_y)]])
-        # self.misalignment = rx @ ry
-        
-        # VERSION 2: Perfect Alignment (Current)
-        self.misalignment = np.eye(3)
-        # ---------------------------------------------------------
+        # 3. Mounting Misalignment
+        if use_misalignment:
+            tilt_x = np.radians(0.5); tilt_y = np.radians(-0.3)
+            rx = np.array([[1, 0, 0], [0, math.cos(tilt_x), -math.sin(tilt_x)], [0, math.sin(tilt_x), math.cos(tilt_x)]])
+            ry = np.array([[math.cos(tilt_y), 0, math.sin(tilt_y)], [0, 1, 0], [-math.sin(tilt_y), 0, math.cos(tilt_y)]])
+            self.misalignment = rx @ ry
+        else:
+            self.misalignment = np.eye(3)
         
         # Buffer for "stale" hardware data
         self.current_gyro = np.zeros(3)
@@ -70,7 +67,7 @@ class LSM6DSL_Simulator:
             ang_vel_body = rot_matrix.T @ np.array(ang_vel)
             gyro_dps_true = np.degrees(ang_vel_body)
             # Add noise + bias
-            gyro_dps = gyro_dps_true + np.random.normal(0, 0.04, 3) + np.degrees(self.gyro_bias)
+            gyro_dps = gyro_dps_true + np.random.normal(0, 0.04, 3) #+ np.degrees(self.gyro_bias)
             gyro_dps = np.clip(gyro_dps, -self.gyro_range, self.gyro_range)
             self.current_gyro = np.radians(gyro_dps)
             
@@ -89,7 +86,7 @@ class LSM6DSL_Simulator:
             
             # Filter + Bias + Noise
             self.accel_filtered = self.alpha * accel_misaligned + (1 - self.alpha) * self.accel_filtered
-            accel_reading = self.accel_filtered + np.random.normal(0, 0.09, 3) + self.accel_bias
+            accel_reading = self.accel_filtered + np.random.normal(0, 0.09, 3) #+ self.accel_bias
             self.current_accel = np.clip(accel_reading, -self.accel_range, self.accel_range)
             
             self.current_odom_lin_vel = lin_vel
@@ -162,6 +159,8 @@ def main():
     parser.add_argument("--robot-freq", type=float, default=208.0, help="Firmware loop frequency (Hz)")
     parser.add_argument("--sensor-odr", type=float, default=208.0, help="Hardware IMU Output Data Rate (Hz)")
     parser.add_argument("--filter-freq", type=float, default=208.0, help="Frequency Mahony filter expects (Hz)")
+    parser.add_argument("--use-bias", action="store_true", help="Enable realistic sensor biases")
+    parser.add_argument("--use-misalignment", action="store_true", help="Enable PCB mounting misalignment")
     args = parser.parse_args()
 
     # Connect and Setup
@@ -199,7 +198,9 @@ def main():
     # Simulation logic
     dt = 1./240.
     robot_dt = 1.0 / args.robot_freq
-    sensor_sim = LSM6DSL_Simulator(dt, args.sensor_odr)
+    sensor_sim = LSM6DSL_Simulator(dt, args.sensor_odr, 
+                                   use_bias=args.use_bias, 
+                                   use_misalignment=args.use_misalignment)
     
     # Data Tracking
     times, vel_true_x, vel_true_y, vel_est_x, vel_est_y = [], [], [], [], []
