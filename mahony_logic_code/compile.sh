@@ -7,7 +7,7 @@
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )"
 cd "$SCRIPT_DIR"
 
-SRC="sensor_fusion.c"
+SRC="sensor_fusion.c sensor_board_ffi.c"
 HEADER="sensor_fusion.h"
 LIB_NAME="libsensor_fusion"
 
