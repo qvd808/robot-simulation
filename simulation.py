@@ -75,12 +75,11 @@ def main():
     # Load ground plane
     plane_id = p.loadURDF("plane.urdf")
     
-    # Generate the robot URDF first
+    # Generate the robot URDF first and load at correct height
     import create_robot_urdf
     create_robot_urdf.create_urdf()
-    
-    # Load robot
-    robot_id = p.loadURDF("robot.urdf", [0, 0, 0.2])
+    base_z = create_robot_urdf.get_base_height()
+    robot_id = p.loadURDF("robot.urdf", [0, 0, base_z])
     
     # Find wheel joints
     num_joints = p.getNumJoints(robot_id)
@@ -135,6 +134,7 @@ def main():
     wheel_target_speeds = [-10.0, -10.0, 10.0, 10.0] 
 
     try:
+        sim_time = 0.0
         while p.isConnected():
             current_time = time.time() - start_time
             
@@ -179,9 +179,13 @@ def main():
             
             p.stepSimulation()
             
-            # Sensor Sampling
-            if current_time - last_sample_time >= sample_period:
-                last_sample_time = current_time
+            # Step physics and update sim time
+            p.stepSimulation()
+            sim_time += dt
+
+            # Sensor Sampling (use simulated time)
+            if sim_time - last_sample_time >= sample_period:
+                last_sample_time = sim_time
                 gyro_dps, accel_reading = sensor_sim.get_imu_data(robot_id, noise_std)
                 wheel_velocities = sensor_sim.get_wheel_speeds(robot_id, wheel_joints)
                 odom_formatted = [f"{vel:.2f}" for vel in wheel_velocities]

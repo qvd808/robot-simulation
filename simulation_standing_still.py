@@ -5,6 +5,8 @@ import math
 import random
 import numpy as np
 import csv
+import sys
+import argparse
 
 
 class LSM6DSL_Simulator:
@@ -96,20 +98,27 @@ class LSM6DSL_Simulator:
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--nogui", action="store_true", help="Run without GUI (DIRECT)")
+    parser.add_argument("--duration", type=float, default=2.0, help="Simulation duration in seconds for headless mode")
+    args = parser.parse_args()
+
     # Connect to PyBullet
-    p.connect(p.GUI)
+    if args.nogui:
+        p.connect(p.DIRECT)
+    else:
+        p.connect(p.GUI)
     p.setAdditionalSearchPath(pybullet_data.getDataPath())
     p.setGravity(0, 0, -9.81)
     
     # Load ground plane
     plane_id = p.loadURDF("plane.urdf")
     
-    # Generate the robot URDF first
+    # Generate the robot URDF first and load at correct height
     import create_robot_urdf
     create_robot_urdf.create_urdf()
-    
-    # Load robot
-    robot_id = p.loadURDF("robot.urdf", [0, 0, 0.2])
+    base_z = create_robot_urdf.get_base_height()
+    robot_id = p.loadURDF("robot.urdf", [0, 0, base_z])
     
     # Find wheel joints
     num_joints = p.getNumJoints(robot_id)
@@ -149,13 +158,14 @@ def main():
     # Initialize LSM6DSL sensor simulator
     sensor_sim = LSM6DSL_Simulator(dt)
     
-    # Timing variables
-    display_time = 0
-    start_time = time.time()
-    
+    # Timing variables (use simulated time, not wall time)
+    display_time = 0.0
+    sim_time = 0.0
+    dt = 1.0 / 240.0  # Physics timestep (240 Hz)
+
     # Sample at LSM6DSL ODR (208 Hz)
     sample_period = 1.0 / 208.0  # ~4.81 ms
-    last_sample_time = 0
+    last_sample_time = 0.0
     
     # Open log file for recording sensor data
     log_file = open('sensor_data_lsm6dsl_stationary.txt', 'w')
@@ -166,18 +176,18 @@ def main():
     log_file.write("Robot: NO wheel motors - stationary\n")
     log_file.write("=" * 60 + "\n\n")
 
-    # Main simulation loop (runs forever until manually stopped)
-    while p.isConnected():
-        current_time = time.time() - start_time
-        
+    # Main simulation loop (runs until disconnected or duration reached in headless)
+    sim_duration = args.duration if args.nogui else None
+    while p.isConnected() and (sim_duration is None or sim_time < sim_duration):
         # NO MOTOR CONTROL - robot is stationary
-        
+
         # Step the simulation
         p.stepSimulation()
-        
+        sim_time += dt
+
         # Sample at LSM6DSL ODR (208 Hz)
-        if current_time - last_sample_time >= sample_period:
-            last_sample_time = current_time
+        if sim_time - last_sample_time >= sample_period:
+            last_sample_time = sim_time
             
             # Get sensor data
             gyro_dps, accel_reading = sensor_sim.get_imu_data(robot_id, noise_std)
@@ -187,10 +197,10 @@ def main():
             odom_formatted = [f"{vel:.2f}" for vel in wheel_velocities]
             
             # Log sensor data every 0.5 seconds (for display)
-            if current_time - display_time >= 0.5:
+            if sim_time - display_time >= 0.5:
                 output_lines = [
                     "-" * 60,
-                    f"Time: {current_time:.2f} s  |  ODR: 208 Hz  |  Sample Period: {sample_period*1000:.2f} ms",
+                    f"Time: {sim_time:.2f} s  |  ODR: 208 Hz  |  Sample Period: {sample_period*1000:.2f} ms",
                     f"Gyro (dps):    [{gyro_dps[0]:8.2f}, {gyro_dps[1]:8.2f}, {gyro_dps[2]:8.2f}]  (±2000 dps)",
                     f"Accel (m/s²):  [{accel_reading[0]:8.3f}, {accel_reading[1]:8.3f}, {accel_reading[2]:8.3f}]  (±8g = ±78.48 m/s²)",
                     f"Accel (g):     [{accel_reading[0]/9.81:8.3f}, {accel_reading[1]/9.81:8.3f}, {accel_reading[2]/9.81:8.3f}]",
@@ -202,11 +212,12 @@ def main():
                 print(output_str)
                 log_file.write(output_str + "\n")
                 log_file.flush()
-                
-                display_time = current_time
 
-        # Sleep to maintain real-time simulation
-        time.sleep(dt)
+                display_time = sim_time
+
+        # Sleep only when running with GUI to keep real-time pace
+        if not args.nogui:
+            time.sleep(dt)
 
     # Cleanup (will only reach here if simulation is disconnected)
     log_file.close()

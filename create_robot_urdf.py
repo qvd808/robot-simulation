@@ -162,5 +162,18 @@ def create_urdf():
         f.write(urdf_content)
     print("Created robot.urdf")
 
+
+def get_base_height():
+    """Return a suitable base Z so wheels sit on the ground when loading the URDF.
+
+    This matches the geometry used when creating the URDF: wheel centers are
+    placed at z = -wheel_offset and the wheel radius is used to compute
+    the base_link origin height so wheel bottoms rest at z=0.
+    """
+    # These numbers mirror the values used in create_urdf above
+    body_height = 0.1
+    wheel_radius = 0.05
+    return wheel_radius + body_height / 2.0
+
 if __name__ == "__main__":
     create_urdf()
